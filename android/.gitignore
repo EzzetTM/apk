@@ -2,4 +2,5 @@
 **/build/
 local.properties
 vendor/
+wheels/
 app/src/main/assets/cardinal-source.zip
