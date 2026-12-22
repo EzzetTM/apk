@@ -1,0 +1,5 @@
+.gradle/
+**/build/
+local.properties
+vendor/
+app/src/main/assets/cardinal-source.zip
