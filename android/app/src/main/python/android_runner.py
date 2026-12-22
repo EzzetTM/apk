@@ -54,6 +54,36 @@ def import_backup(backup, runtime):
     backup.unlink()
 
 
+def configure(files_directory, funpay_key, telegram_token, password):
+    """Create the initial configuration using Cardinal's own defaults."""
+    base = Path(files_directory)
+    runtime = base / "cardinal"
+    runtime.mkdir(parents=True, exist_ok=True)
+    unpack_source(base / "cardinal-source.zip", runtime)
+    os.chdir(runtime)
+    import sys
+    sys.path.insert(0, str(runtime))
+    from first_setup import default_config, create_config_obj, create_configs
+    from Utils.cardinal_tools import hash_password
+    import telebot
+
+    configs = runtime / "configs"
+    configs.mkdir(exist_ok=True)
+    target = configs / "_main.cfg"
+    if target.exists():
+        raise RuntimeError("Конфигурация уже существует")
+    bot_username = telebot.TeleBot(telegram_token).get_me().username
+    config = create_config_obj(default_config)
+    config.set("FunPay", "golden_key", funpay_key)
+    config.set("Telegram", "enabled", "1")
+    config.set("Telegram", "token", telegram_token)
+    config.set("Telegram", "secretKeyHash", hash_password(password))
+    create_configs()
+    with target.open("w", encoding="utf-8") as output:
+        config.write(output)
+    return bot_username
+
+
 def run(files_directory):
     base = Path(files_directory)
     runtime = base / "cardinal"

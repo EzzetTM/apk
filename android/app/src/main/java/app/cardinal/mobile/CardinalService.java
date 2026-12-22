@@ -28,6 +28,9 @@ public class CardinalService extends Service {
             .setContentText("Процесс Cardinal запущен").setContentIntent(open).setOngoing(true).build();
         startForeground(1, notification);
         if (worker == null) {
+            final String funpayKey = intent == null ? null : intent.getStringExtra("funpay");
+            final String telegramToken = intent == null ? null : intent.getStringExtra("telegram");
+            final String password = intent == null ? null : intent.getStringExtra("password");
             worker = new Thread(() -> {
                 try {
                     File archive = new File(getFilesDir(), "cardinal-source.zip");
@@ -37,10 +40,17 @@ public class CardinalService extends Service {
                         while ((n = input.read(buffer)) != -1) output.write(buffer, 0, n);
                     }
                     if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
+                    if (funpayKey != null && telegramToken != null && password != null) {
+                        String username = Python.getInstance().getModule("android_runner").callAttr("configure",
+                            getFilesDir().getAbsolutePath(), funpayKey, telegramToken, password).toJava(String.class);
+                        java.nio.file.Files.write(new File(getFilesDir(), "telegram-bot.txt").toPath(),
+                            username.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
                     Python.getInstance().getModule("android_runner").callAttr("run", getFilesDir().getAbsolutePath());
                     report("Cardinal завершил работу. Проверьте конфигурацию и журнал.");
                 } catch (Throwable error) {
-                    report("Ошибка запуска Cardinal. Проверьте конфигурацию и журнал.");
+                    report(funpayKey != null ? "Не удалось завершить настройку. Проверьте данные и соединение."
+                        : "Ошибка запуска Cardinal. Проверьте конфигурацию и журнал.");
                 } finally {
                     stopForeground(STOP_FOREGROUND_REMOVE);
                     stopSelf();

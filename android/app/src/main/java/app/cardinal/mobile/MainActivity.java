@@ -18,6 +18,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.EditText;
+import android.view.View;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -31,7 +33,7 @@ public class MainActivity extends Activity {
     private static final int PICK_BACKUP = 41;
     private LinearLayout layout;
     private TextView status;
-    private Button start, stop, importButton;
+    private Button setup, start, stop, importButton;
     private boolean running;
     private String lastMessage;
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -60,6 +62,7 @@ public class MainActivity extends Activity {
         status = label("Проверка состояния…", 16, 0xffd5c9ff);
         status.setPadding(dp(16), dp(18), dp(16), dp(18));
         status.setBackgroundColor(0xff242231);
+        setup = button("Первичная настройка", () -> startActivity(new Intent(this, SetupActivity.class)));
         start = button("Запустить Cardinal", () -> {
             try {
                 lastMessage = null;
@@ -79,8 +82,12 @@ public class MainActivity extends Activity {
         });
         button("Открыть Telegram", this::openTelegram);
         button("Журнал запуска", this::showLog);
-        label("Настройки Cardinal доступны в его Telegram-боте. Для первого запуска импортируйте архив существующей конфигурации.", 13, 0xffa5a4b8);
+        label("Настройте свой аккаунт при первом запуске. Дальнейшие настройки Cardinal доступны в вашем Telegram-боте.", 13, 0xffa5a4b8);
         refresh();
+        if (state == null && !new File(getFilesDir(), "cardinal/configs/_main.cfg").isFile()
+                && !new File(getFilesDir(), "pending-backup.zip").isFile()) {
+            startActivity(new Intent(this, SetupActivity.class));
+        }
     }
 
     @Override protected void onStart() {
@@ -106,7 +113,8 @@ public class MainActivity extends Activity {
         status.setText(running ? "●  Служба Cardinal запущена" :
             lastMessage != null ? lastMessage :
             pending ? "Архив готов к импорту при запуске" :
-            configured ? "●  Cardinal остановлен" : "Сначала импортируйте конфигурацию");
+            configured ? "●  Cardinal остановлен" : "Требуется первичная настройка");
+        setup.setVisibility(!configured && !pending && !running ? View.VISIBLE : View.GONE);
         start.setEnabled(!running && (configured || pending));
         stop.setEnabled(running);
         importButton.setEnabled(!running);
@@ -139,10 +147,29 @@ public class MainActivity extends Activity {
         }
     }
     private void openTelegram() {
-        Intent launch = getPackageManager().getLaunchIntentForPackage("org.telegram.messenger");
-        if (launch != null) { startActivity(launch); return; }
-        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://web.telegram.org/"))); }
-        catch (Exception e) { Toast.makeText(this, "Telegram не найден", Toast.LENGTH_SHORT).show(); }
+        File bot = new File(getFilesDir(), "telegram-bot.txt");
+        if (bot.isFile()) {
+            try {
+                String name = new String(Files.readAllBytes(bot.toPath()), StandardCharsets.UTF_8).trim();
+                if (name.matches("[A-Za-z0-9_]{5,32}")) {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/" + name)));
+                    return;
+                }
+            } catch (Exception ignored) {}
+        }
+        EditText name = new EditText(this);
+        name.setSingleLine(true);
+        name.setHint("Имя вашего бота без @");
+        new AlertDialog.Builder(this).setTitle("Открыть бота Cardinal")
+            .setMessage("Укажите имя Telegram-бота вашей установки Cardinal.")
+            .setView(name).setNegativeButton("Отмена", null).setPositiveButton("Открыть", (d, w) -> {
+                String value = name.getText().toString().trim().replaceFirst("^@", "");
+                if (!value.matches("[A-Za-z0-9_]{5,32}")) {
+                    Toast.makeText(this, "Проверьте имя бота", Toast.LENGTH_SHORT).show(); return;
+                }
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/" + value))); }
+                catch (Exception e) { Toast.makeText(this, "Telegram не найден", Toast.LENGTH_SHORT).show(); }
+            }).show();
     }
     private void showLog() {
         File file = new File(getFilesDir(), "cardinal/logs/android-console.log");
